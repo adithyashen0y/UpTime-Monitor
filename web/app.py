@@ -4,6 +4,7 @@ from flask import Flask, render_template, request, redirect
 
 app = Flask(__name__)
 DB_PATH = os.environ.get("DB_PATH", "uptime.db")
+DEBUG = os.environ.get("FLASK_DEBUG", "0") == "1"
 
 
 def get_db():
@@ -31,6 +32,13 @@ def init_db():
                 checked_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_checks_site_id
+            ON checks (site_id, id)
+        """)
+
+        
+init_db()
 
 
 @app.route("/")
@@ -67,4 +75,4 @@ def delete_site(site_id):
 
 if __name__ == "__main__":
     init_db()
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=DEBUG)
