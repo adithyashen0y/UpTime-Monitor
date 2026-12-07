@@ -33,6 +33,9 @@ def init_db():
             )
         """)
 
+        
+init_db()
+
 
 @app.route("/")
 def home():
