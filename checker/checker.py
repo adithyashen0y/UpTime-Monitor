@@ -32,7 +32,10 @@ def init_db():
                 checked_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_checks_site_id
+            ON checks (site_id, id)
+        """)
 
 
 def check_site(url):
@@ -70,6 +73,7 @@ def run_checks():
                 "VALUES (?, ?, ?, ?)",
                 (site["id"], status, code, ms),
             )
+            conn.commit()  # save now and release the write lock before the next slow check
             print(f"{site['name']}: {status} ({code}, {ms} ms)")
 
             if previous == "UP" and status == "DOWN":
