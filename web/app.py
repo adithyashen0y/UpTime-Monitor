@@ -32,6 +32,10 @@ def init_db():
                 checked_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_checks_site_id
+            ON checks (site_id, id)
+        """)
 
         
 init_db()
