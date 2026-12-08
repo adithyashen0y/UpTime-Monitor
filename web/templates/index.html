@@ -1,49 +1,336 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>Uptime Monitor</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="refresh" content="30">
+  <title>Uptime Monitor</title>
   <style>
-    body { font-family: sans-serif; margin: 2rem; }
-    table { border-collapse: collapse; margin-top: 1rem; }
-    th, td { border: 1px solid #ccc; padding: 6px 12px; text-align: left; }
-    .UP { color: green; font-weight: bold; }
-    .DOWN { color: red; font-weight: bold; }
-    .PENDING { color: gray; }
+    :root {
+      --bg: #0b0d0b;
+      --panel: #111511;
+      --line: #1f2a1f;
+      --text: #c8d6c8;
+      --muted: #6b7f6b;
+      --green: #39ff88;
+      --red: #ff4d5e;
+      --amber: #ffb84d;
+      --mono: ui-monospace, "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+      background: radial-gradient(ellipse at center, #121812 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 14px;
+    }
+
+    /* CRT scanlines */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.025) 0,
+        rgba(255, 255, 255, 0.025) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    .panel {
+      width: 100%;
+      max-width: 960px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      box-shadow: 0 0 0 1px #000, 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(57, 255, 136, 0.05);
+      overflow: hidden;
+    }
+
+    /* Terminal-style title bar */
+    .titlebar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--line);
+      background: #0e120e;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #2a332a; }
+    .titlebar .path { margin-left: 8px; }
+
+    .content { padding: 28px; }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      letter-spacing: 2px;
+      color: var(--green);
+      text-shadow: 0 0 8px rgba(57, 255, 136, 0.5);
+    }
+    .cursor {
+      display: inline-block;
+      width: 10px;
+      height: 1em;
+      margin-left: 4px;
+      vertical-align: -2px;
+      background: var(--green);
+      animation: blink 1s steps(1) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .subtitle { margin: 0 0 24px; color: var(--muted); font-size: 12px; }
+
+    /* Summary stats */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .stat {
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #0d110d;
+    }
+    .stat .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+    .stat .value { margin-top: 6px; font-size: 24px; }
+    .stat .value.up { color: var(--green); text-shadow: 0 0 6px rgba(57, 255, 136, 0.4); }
+    .stat .value.down { color: var(--red); text-shadow: 0 0 6px rgba(255, 77, 94, 0.4); }
+
+    /* Add-site form */
+    form.add {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .prompt { align-self: center; color: var(--green); }
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      color: var(--text);
+      font: inherit;
+    }
+    input.name { flex: 0 1 180px; }
+    input::placeholder { color: #4a5a4a; }
+    input:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 2px rgba(57, 255, 136, 0.15); }
+
+    button {
+      padding: 10px 16px;
+      background: transparent;
+      border: 1px solid var(--green);
+      border-radius: 6px;
+      color: var(--green);
+      font: inherit;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    button:hover { background: var(--green); color: var(--bg); }
+
+    /* Sites table */
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: normal;
+      text-align: left;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    td { padding: 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(57, 255, 136, 0.03); }
+
+    .site-name { color: #e6f0e6; }
+    .site-url {
+      display: block;
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--muted);
+      font-size: 12px;
+      text-decoration: none;
+    }
+    .site-url:hover { color: var(--green); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      border: 1px solid currentColor;
+    }
+    .badge::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 6px currentColor;
+    }
+    .badge.UP { color: var(--green); }
+    .badge.DOWN { color: var(--red); }
+    .badge.PENDING { color: var(--amber); }
+
+    .bar {
+      display: inline-block;
+      width: 60px;
+      height: 6px;
+      margin-right: 8px;
+      vertical-align: middle;
+      background: #1a221a;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .bar span { display: block; height: 100%; background: var(--green); }
+    .bar span.warn { background: var(--amber); }
+    .bar span.bad { background: var(--red); }
+
+    .muted { color: var(--muted); }
+
+    .delete { padding: 4px 10px; border-color: #3a2a2c; color: #a0666e; }
+    .delete:hover { background: var(--red); border-color: var(--red); color: var(--bg); }
+
+    .empty { padding: 40px 12px; text-align: center; color: var(--muted); }
+
+    footer {
+      padding: 12px 28px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Small screens: hide the less important columns */
+    @media (max-width: 720px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      form.add { flex-direction: column; }
+      input.name { flex: 1; }
+      .prompt, .hide-sm { display: none; }
+      .content { padding: 20px 16px; }
+      td, th { padding: 10px 6px; }
+      .site-url { max-width: 120px; }
+      body { padding: 1rem 0.5rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .cursor { animation: none; }
+    }
   </style>
 </head>
 <body>
-  <h1>Uptime Monitor</h1>
+  {% set total = sites | length %}
+  {% set up_count = sites | selectattr("status", "equalto", "UP") | list | length %}
+  {% set down_count = sites | selectattr("status", "equalto", "DOWN") | list | length %}
+  {% set uptimes = sites | map(attribute="uptime") | reject("none") | list %}
 
-  <form action="/add" method="post">
-    <input name="name" placeholder="Name" required>
-    <input name="url" type="url" placeholder="https://example.com" required>
-    <button type="submit">Add site</button>
-  </form>
+  <main class="panel">
+    <div class="titlebar">
+      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="path">~/uptime-monitor</span>
+    </div>
 
-  <table>
-    <tr>
-      <th>Name</th><th>URL</th><th>Status</th><th>Code</th>
-      <th>Response</th><th>Uptime</th><th>Last check</th><th></th>
-    </tr>
-    {% for site in sites %}
-      <tr>
-        <td>{{ site.name }}</td>
-        <td>{{ site.url }}</td>
-        <td class="{{ site.status or 'PENDING' }}">{{ site.status or 'PENDING' }}</td>
-        <td>{{ site.status_code or '-' }}</td>
-        <td>{% if site.response_time_ms %}{{ site.response_time_ms }} ms{% else %}-{% endif %}</td>
-        <td>{% if site.uptime is not none %}{{ site.uptime }}%{% else %}-{% endif %}</td>
-        <td>{{ site.checked_at or '-' }}</td>
-        <td>
-          <form action="/delete/{{ site.id }}" method="post">
-            <button type="submit">Delete</button>
-          </form>
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="8">No sites yet.</td></tr>
-    {% endfor %}
-  </table>
+    <div class="content">
+      <h1>UPTIME_MONITOR<span class="cursor"></span></h1>
+      <p class="subtitle">// watching your sites. auto-refresh every 30s</p>
+
+      <section class="stats">
+        <div class="stat">
+          <div class="label">Sites</div>
+          <div class="value">{{ total }}</div>
+        </div>
+        <div class="stat">
+          <div class="label">Up</div>
+          <div class="value up">{{ up_count }}</div>
+        </div>
+        <div class="stat">
+          <div class="label">Down</div>
+          <div class="value {% if down_count %}down{% endif %}">{{ down_count }}</div>
+        </div>
+        <div class="stat">
+          <div class="label">Avg uptime</div>
+          <div class="value">
+            {% if uptimes %}{{ "%.1f" | format(uptimes | sum / uptimes | length) }}%{% else %}-{% endif %}
+          </div>
+        </div>
+      </section>
+
+      <form class="add" action="/add" method="post">
+        <span class="prompt">&gt;</span>
+        <input class="name" name="name" placeholder="name" aria-label="Site name" required>
+        <input name="url" type="url" placeholder="https://example.com" aria-label="Site URL" required>
+        <button type="submit">+ add</button>
+      </form>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Site</th>
+            <th>Status</th>
+            <th class="hide-sm">Code</th>
+            <th>Response</th>
+            <th class="hide-sm">Uptime</th>
+            <th class="hide-sm">Last check (UTC)</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for site in sites %}
+            {% set status = site.status or "PENDING" %}
+            <tr>
+              <td>
+                <div class="site-name">{{ site.name }}</div>
+                <a class="site-url" href="{{ site.url }}" target="_blank" rel="noopener noreferrer">{{ site.url }}</a>
+              </td>
+              <td><span class="badge {{ status }}">{{ status }}</span></td>
+              <td class="hide-sm">{{ site.status_code or "-" }}</td>
+              <td>{% if site.response_time_ms %}{{ site.response_time_ms }} ms{% else %}<span class="muted">-</span>{% endif %}</td>
+              <td class="hide-sm">
+                {% if site.uptime is not none %}
+                  <span class="bar"><span class="{% if site.uptime < 90 %}bad{% elif site.uptime < 99 %}warn{% endif %}" style="width: {{ site.uptime }}%"></span></span>{{ site.uptime }}%
+                {% else %}<span class="muted">-</span>{% endif %}
+              </td>
+              <td class="hide-sm muted">{{ site.checked_at or "-" }}</td>
+              <td>
+                <form action="/delete/{{ site.id }}" method="post">
+                  <button class="delete" type="submit" title="Delete {{ site.name }}">x</button>
+                </form>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td class="empty" colspan="7">no sites yet. add one above_</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <footer>
+      <span>status: online</span>
+      <span>flask · docker · aws</span>
+    </footer>
+  </main>
 </body>
 </html>
