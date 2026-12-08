@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="30">
+  <meta http-equiv="refresh" content="20">
   <title>Uptime Monitor</title>
   <style>
     :root {
@@ -75,7 +75,7 @@
     .content { padding: 28px; }
 
     h1 {
-      margin: 0 0 4px;
+      margin: 0 0 24px;
       font-size: 22px;
       letter-spacing: 2px;
       color: var(--green);
@@ -92,7 +92,6 @@
     }
     @keyframes blink { 50% { opacity: 0; } }
 
-    .subtitle { margin: 0 0 24px; color: var(--muted); font-size: 12px; }
 
     /* Summary stats */
     .stats {
@@ -255,7 +254,6 @@
 
     <div class="content">
       <h1>UPTIME_MONITOR<span class="cursor"></span></h1>
-      <p class="subtitle">// watching your sites. auto-refresh every 30s</p>
 
       <section class="stats">
         <div class="stat">
@@ -293,7 +291,7 @@
             <th class="hide-sm">Code</th>
             <th>Response</th>
             <th class="hide-sm">Uptime</th>
-            <th class="hide-sm">Last check (UTC)</th>
+            <th class="hide-sm">Last check (IST)</th>
             <th></th>
           </tr>
         </thead>
@@ -329,7 +327,6 @@
 
     <footer>
       <span>status: online</span>
-      <span>flask · docker · aws</span>
     </footer>
   </main>
 </body>
