@@ -46,7 +46,8 @@ def home():
     with get_db() as conn:
         sites = conn.execute("""
             SELECT s.id, s.name, s.url,
-                   c.status, c.status_code, c.response_time_ms, c.checked_at,
+                   c.status, c.status_code, c.response_time_ms,
+                   datetime(c.checked_at, '+5 hours', '+30 minutes') AS checked_at,
                    (SELECT ROUND(100.0 * SUM(CASE WHEN status = 'UP' THEN 1 ELSE 0 END) / COUNT(*), 1)
                       FROM checks WHERE site_id = s.id) AS uptime
             FROM sites s
