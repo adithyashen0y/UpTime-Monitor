@@ -5,6 +5,8 @@ import requests
 
 DB_PATH = os.environ.get("DB_PATH", "uptime.db")
 CHECK_INTERVAL = int(os.environ.get("CHECK_INTERVAL", "60"))
+# The site answered but blocked us (login, bot protection, rate limit), so it is reachable
+REACHABLE_CODES = {401, 403, 429}
 
 
 def get_db():
@@ -43,7 +45,7 @@ def check_site(url):
         start = time.time()
         r = requests.get(url, timeout=10)
         ms = int((time.time() - start) * 1000)
-        status = "UP" if r.status_code < 400 else "DOWN"
+        status = "UP" if r.status_code < 400 or r.status_code in REACHABLE_CODES else "DOWN"
         return status, r.status_code, ms
     except requests.RequestException:
         return "DOWN", None, None
