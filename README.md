@@ -1,6 +1,6 @@
 # Uptime-Monitor
 
-Checks websites on a schedule and shows whether each one is UP or DOWN, with response time and uptime %.
+Checks your websites every **10 seconds** and shows whether each one is UP or DOWN, with response time and uptime %.
 Logs an alert when a site goes down or comes back up.
 
 **Built with:** Python (Flask), SQLite, Docker, Docker Compose, Jenkins, AWS (EC2, S3, IAM, Systems Manager)
@@ -12,11 +12,20 @@ Logs an alert when a site goes down or comes back up.
 | Part | What it does |
 | --- | --- |
 | `web/` | Flask dashboard: add and delete sites, see the latest status and uptime % |
-| `checker/` | Background worker: checks every site every `CHECK_INTERVAL` seconds and saves the result |
+| `checker/` | Background worker: checks every site every 10 seconds and saves the result |
 | `docker-compose.yml` | Runs both containers, which share one database through the `uptime-data` volume |
 | `jenkins/` | Custom Jenkins image used for CI |
 | `Jenkinsfile` | The CI pipeline |
 | `deploy/` | AWS setup script, S3 backup script and IAM policy |
+
+## Timings and rules
+
+- **Site checks:** every **10 seconds**. Change `CHECK_INTERVAL` in `docker-compose.yml` (default 60 if not set).
+- **Dashboard refresh:** every **20 seconds**.
+- **Timeout:** a site that doesn't answer within **10 seconds** is DOWN.
+- **Times:** stored in UTC and shown in **IST**.
+- **UP:** status code below 400, or 401/403/429 (the site answered but blocked or rate-limited the checker, e.g. Cloudflare bot protection).
+- **DOWN:** any other error code (like 404 or 500), a timeout, or no connection.
 
 ## Run the app
 
