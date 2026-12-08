@@ -3,9 +3,9 @@
 Checks websites on a schedule and shows whether each one is UP or DOWN, with response time and uptime %.
 Logs an alert when a site goes down or comes back up.
 
-**Built with:** Python (Flask), SQLite, Docker, Docker Compose, Jenkins
+**Built with:** Python (Flask), SQLite, Docker, Docker Compose, Jenkins, AWS (EC2, S3, IAM, Systems Manager)
 
-**Planned:** PostgreSQL, Nginx, Discord alerts, AWS EC2, Kubernetes
+**Planned:** PostgreSQL, Nginx, Kubernetes
 
 ## How it works
 
@@ -16,6 +16,7 @@ Logs an alert when a site goes down or comes back up.
 | `docker-compose.yml` | Runs both containers, which share one database through the `uptime-data` volume |
 | `jenkins/` | Custom Jenkins image used for CI |
 | `Jenkinsfile` | The CI pipeline |
+| `deploy/` | AWS setup script, S3 backup script and IAM policy |
 
 ## Run the app
 
@@ -66,3 +67,46 @@ docker run -d \
 3. **New Item** → **Pipeline** → Definition: **Pipeline script from SCM** → Git → this repo's URL → branch `*/main` → Script Path `Jenkinsfile`
 
 > Sharing `docker.sock` gives the container full control of the host's Docker. That's fine on a personal machine, but don't do it on shared servers.
+
+## Deploy to AWS
+
+Runs on one EC2 instance, with daily database backups to S3.
+
+### 1. S3 bucket and IAM role
+
+- Create a private S3 bucket (Block all public access on, Versioning on).
+- Create an IAM policy from `deploy/iam-policy.json`. Replace `your-bucket-name` with your bucket.
+  - It allows list, upload and download on that one bucket only. There's no delete, so a hacked server can't wipe the backups.
+- Create an IAM role for **EC2** with that policy and `AmazonSSMManagedInstanceCore`.
+  - The instance gets temporary credentials from the role, so no access keys are stored on the server.
+
+### 2. EC2 instance
+
+- AMI: Ubuntu 24.04. Type: `t2.micro` or `t3.micro`.
+- Security group: SSH (22) from your IP only, and TCP 5000 from anywhere.
+- Advanced details:
+  - **IAM instance profile:** the role from step 1.
+  - **User data:** paste `deploy/user-data.sh`. It runs once on first boot: it installs Docker and the AWS CLI, clones this repo and starts the app.
+- After 3–5 minutes, open `http://<public-ip>:5000`.
+- If something failed, check `/var/log/cloud-init-output.log` on the instance.
+
+### 3. Backups to S3
+
+- Copy `deploy/backup.sh` to `/home/ubuntu/backup.sh` on the instance, set `BUCKET`, and run `chmod +x`.
+- Test it once: `~/backup.sh`
+- Schedule it with **Systems Manager → State Manager**:
+  - Document: `AWS-RunShellScript`
+  - Command: `sudo -u ubuntu /home/ubuntu/backup.sh`
+  - Schedule: `cron(0 2 * * ? *)` (daily at 02:00 UTC)
+
+### 4. Restore from S3
+
+```bash
+cd ~/UpTime-Monitor
+aws s3 cp s3://<bucket>/backups/<file>.db ./restore.db
+docker compose stop
+docker compose cp ./restore.db web:/data/uptime.db
+docker compose start
+```
+
+- `stop` keeps the data volume. Don't use `down -v`, because it deletes the volume.
