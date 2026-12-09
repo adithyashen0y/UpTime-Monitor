@@ -62,12 +62,15 @@ docker run -d \
   -v jenkins_home:/var/jenkins_home \
   -v /var/run/docker.sock:/var/run/docker.sock \
   --group-add $(stat -c %g /var/run/docker.sock) \
+  -e TZ=Asia/Kolkata \
+  -e JAVA_OPTS="-Duser.timezone=Asia/Kolkata" \
   my-jenkins
 ```
 
 - `jenkins_home` volume: keeps jobs, builds and users when the container is recreated
 - `docker.sock`: lets Jenkins use the host's Docker engine to build images (Docker-out-of-Docker)
 - `--group-add`: gives Jenkins permission to use that socket. `stat -c %g /var/run/docker.sock` prints the host's docker group ID.
+- `TZ` and `JAVA_OPTS`: show build times in IST (Indian time) instead of UTC
 
 ### 3. Set up the job
 
