@@ -10,7 +10,7 @@ It checks your sites every 10 seconds, records status code, response time and up
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![Jenkins](https://img.shields.io/badge/Jenkins-CI-D24939?logo=jenkins&logoColor=white)
-![AWS](https://img.shields.io/badge/AWS-EC2%20%7C%20S3%20%7C%20IAM%20%7C%20SSM-FF9900?logo=amazonwebservices&logoColor=white)
+![AWS](https://img.shields.io/badge/AWS-EC2%20%7C%20S3%20%7C%20IAM-FF9900?logo=amazonwebservices&logoColor=white)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue)
 
 <img src="docs/screenshots/dashboard.png" alt="Uptime Monitor dashboard" width="900">
@@ -25,7 +25,7 @@ It checks your sites every 10 seconds, records status code, response time and up
 - **Alerts**: the checker logs an alert when a site changes from UP to DOWN or back
 - **Containerized**: the web app and the checker run as separate containers with Docker Compose
 - **CI**: a Jenkins pipeline checks syntax, runs static analysis and builds the images on every commit
-- **AWS deployment**: EC2 setup through user data, with S3 database backups through an IAM role and Systems Manager
+- **AWS deployment**: EC2 setup through user data, with database backups to S3 through an IAM role
 
 ## Architecture
 
@@ -129,11 +129,11 @@ docker run -d \
 
 ```mermaid
 flowchart LR
-    SSM["Systems Manager<br/>State Manager schedule"] -->|"runs backup.sh"| EC2["EC2<br/>Docker Compose"]
-    EC2 -->|"IAM role credentials"| S3[("S3 bucket<br/>DB backups")]
+    U["Browser"] -->|"HTTP :5000"| EC2["EC2<br/>Docker Compose"]
+    EC2 -->|"backup.sh via IAM role"| S3[("S3 bucket<br/>DB backups")]
 ```
 
-The application runs on a single EC2 instance. The instance uses an **IAM role** with a least-privilege policy, so no access keys are stored on the server. Database backups are uploaded to S3 on a schedule and can be restored with a few commands.
+The application runs on a single EC2 instance. The instance uses an **IAM role** with a least-privilege policy, so no access keys are stored on the server. Database backups are uploaded to S3 with `deploy/backup.sh` and can be restored with a few commands.
 
 <details>
 <summary><b>Deployment steps</b></summary>
@@ -143,7 +143,7 @@ The application runs on a single EC2 instance. The instance uses an **IAM role**
 - Create a private S3 bucket (Block all public access on, Versioning on).
 - Create an IAM policy from `deploy/iam-policy.json`, replacing `your-bucket-name` with your bucket.
   - It allows `s3:ListBucket`, `s3:PutObject` and `s3:GetObject` on that bucket only. There is no delete permission, so a compromised server can't remove backups.
-- Create an IAM role for **EC2** with that policy and `AmazonSSMManagedInstanceCore`.
+- Create an IAM role for **EC2** with that policy.
 
 ### 2. EC2 instance
 
@@ -158,11 +158,8 @@ The application runs on a single EC2 instance. The instance uses an **IAM role**
 ### 3. Backups to S3
 
 - Copy `deploy/backup.sh` to `/home/ubuntu/backup.sh` on the instance, set `BUCKET`, and run `chmod +x`.
-- Test it once: `~/backup.sh`
-- Schedule it with **Systems Manager → State Manager**:
-  - Document: `AWS-RunShellScript`
-  - Command: `sudo -u ubuntu /home/ubuntu/backup.sh`
-  - Schedule: `cron(0 2 * * ? *)` (daily at 02:00 UTC)
+- Run it to take a backup: `~/backup.sh`
+- Each run uploads a timestamped copy to `s3://<bucket>/backups/`.
 
 The script uses SQLite's backup API, so it takes a consistent copy while the checker is still writing.
 
@@ -197,18 +194,6 @@ UpTime-Monitor/
 ├── docs/screenshots/        # Images used in this README
 └── docker-compose.yml
 ```
-
-## Roadmap
-
-- [x] Flask dashboard and checker worker
-- [x] Docker and Docker Compose
-- [x] Jenkins CI pipeline
-- [x] AWS EC2 deployment with an IAM role and S3 backups
-- [ ] PostgreSQL instead of SQLite
-- [ ] CI pushes images to a container registry
-- [ ] Kubernetes manifests
-- [ ] Terraform for the AWS infrastructure
-- [ ] Prometheus and Grafana monitoring
 
 ## License
 
